@@ -710,7 +710,7 @@ export class Editor {
     else if (t.kind === 'place') h = 'Clic para colocar · R para girar · Mayús+clic para poner varios · Alt: sin imán · Esc para cancelar';
     else if (this.mode === 'build') h = 'Clic en una pared para seleccionarla, arrástrala para moverla · Arrastra los puntos amarillos para mover esquinas · Clic en el suelo para renombrar la habitación';
     else h = 'Arrastra un mueble para moverlo · R para girar · Supr para borrar · Ctrl+D duplicar · Flechas para afinar';
-    $('hint').textContent = `${h}   ·   Botón derecho: girar cámara · Q/E: girar 45° · Ctrl+Z: deshacer`;
+    $('hint').textContent = this.mode === 'view' ? h : `${h}   ·   Botón derecho: girar cámara · Q/E: girar 45° · Ctrl+Z: deshacer`;
   }
 
   // ───────────── View bar ─────────────
