@@ -1,0 +1,30 @@
+{
+  "name": "javipiso",
+  "version": "1.0.0",
+  "description": "3D model of the flat + reform sketching, built for agent iteration",
+  "scripts": {
+    "dev": "vite",
+    "check": "tsx scripts/check.ts",
+    "plan": "tsx scripts/plan.ts",
+    "render": "tsx scripts/render.ts",
+    "iterate": "tsx scripts/iterate.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test:editor": "tsx scripts/editor-smoke.ts"
+  },
+  "private": true,
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/three": "^0.187.0",
+    "playwright": "^1.65.1",
+    "sharp": "^0.35.6",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  },
+  "type": "module"
+}

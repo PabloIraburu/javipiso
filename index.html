@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Javipiso — editor</title>
+  <style>
+    :root {
+      --bg: #f4f1ec; --panel: #ffffff; --fg: #2a2724; --muted: #8a837b; --line: #e3ddd4;
+      --accent: #c8643b; --accent-soft: #f6e3d9; --ok: #2e9d57; --warn: #b7791f; --err: #d23f3f;
+      --radius: 8px;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; font: 14px/1.4 -apple-system, system-ui, "Segoe UI", Helvetica, sans-serif; color: var(--fg); background: var(--bg); }
+    body { display: grid; grid-template: "top top top" auto "left stage right" 1fr / 260px 1fr 300px; height: 100vh; overflow: hidden; }
+    button, select, input { font: inherit; color: inherit; }
+    button { cursor: pointer; border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 5px 10px; }
+    button:hover:not(:disabled) { border-color: var(--accent); }
+    button:disabled { opacity: .4; cursor: default; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.danger { color: var(--err); }
+    select, input[type=text], input[type=number], input[type=search], input:not([type]) { border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; background: #fff; }
+
+    header { grid-area: top; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+    header .brand { font-weight: 700; font-size: 16px; margin-right: 4px; }
+    header #doc { max-width: 300px; }
+    .group { display: flex; gap: 4px; }
+    #modes { display: flex; background: var(--bg); border-radius: 10px; padding: 3px; gap: 2px; margin: 0 auto; }
+    #modes button { border: none; background: transparent; padding: 6px 14px; border-radius: 8px; font-weight: 600; }
+    #modes button.active { background: var(--panel); box-shadow: 0 1px 3px rgba(0,0,0,.15); color: var(--accent); }
+
+    aside { background: var(--panel); overflow-y: auto; padding: 12px; }
+    #left { grid-area: left; border-right: 1px solid var(--line); }
+    #right { grid-area: right; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+    #right section + section { border-top: 1px solid var(--line); padding-top: 6px; }
+    h2 { font-size: 16px; margin: 0 0 8px; } h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 14px 0 6px; }
+    h3:first-child { margin-top: 0; }
+    .muted { color: var(--muted); } .small { font-size: 12px; }
+    .warn { color: var(--warn); } .ok { color: var(--ok); }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0; }
+    .row input[type=number] { width: 72px; text-align: right; }
+    .row input[type=text], .row input:not([type]) { width: 150px; }
+    .btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; } .btns.end { justify-content: flex-end; }
+    button.big { width: 100%; padding: 10px; font-size: 15px; margin: 8px 0; }
+
+    .tool { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; margin: 3px 0; padding: 7px 10px; }
+    .tool span { width: 22px; text-align: center; }
+    .tool.active, .card.active, .chip.active { background: var(--accent-soft); border-color: var(--accent); }
+    #search { width: 100%; margin-bottom: 8px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
+    .chip { padding: 3px 9px; border-radius: 99px; font-size: 12px; }
+    .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .card { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; text-align: center; }
+    .card .icon { font-size: 26px; } .card .name { font-size: 12px; font-weight: 600; } .card .dims { font-size: 11px; color: var(--muted); }
+
+    main#stage { grid-area: stage; position: relative; overflow: hidden; }
+    main#stage canvas { display: block; }
+    .labels { position: absolute; inset: 0; pointer-events: none; }
+    .room-label { text-align: center; background: rgba(255,255,255,.85); border-radius: 4px; padding: 1px 6px; font-size: 11px; line-height: 1.25; }
+    .room-label b { display: block; font-size: 12px; }
+    .dim-label { background: #2a2724; color: #fff; border-radius: 4px; padding: 1px 6px; font-size: 12px; font-weight: 600; }
+    #viewbar { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
+    #viewbar .seg { display: flex; align-items: center; gap: 2px; background: rgba(255,255,255,.92); border-radius: 8px; padding: 3px; box-shadow: 0 1px 3px rgba(0,0,0,.12); pointer-events: auto; }
+    #viewbar .seg span { padding: 0 6px; color: var(--muted); font-size: 12px; }
+    #viewbar button { border: none; background: transparent; padding: 4px 8px; }
+    #viewbar button.active { background: var(--accent-soft); color: var(--accent); }
+    #viewbar label.seg { padding: 4px 8px; gap: 6px; }
+    #banner { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); background: #fff4d6; border: 1px solid #f0d58a; border-radius: 8px; padding: 6px 12px; font-size: 13px; }
+    #hint { position: absolute; bottom: 0; left: 0; right: 0; background: rgba(42,39,36,.82); color: #fff; font-size: 12px; padding: 6px 12px; text-align: center; }
+    #toast { position: absolute; bottom: 44px; left: 50%; transform: translate(-50%, 20px); opacity: 0; background: #2a2724; color: #fff; padding: 9px 14px; border-radius: 8px; transition: .2s; pointer-events: none; max-width: 80%; text-align: center; }
+    #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    ul.rooms, ul.issues { list-style: none; margin: 0; padding: 0; }
+    ul.rooms li { display: flex; justify-content: space-between; padding: 3px 4px; border-radius: 4px; cursor: pointer; }
+    ul.rooms li:hover, ul.issues li:hover { background: var(--bg); }
+    ul.issues li { padding: 4px; border-radius: 4px; cursor: pointer; font-size: 13px; }
+    ul.issues li.error { color: var(--err); } ul.issues li.warn { color: var(--warn); } ul.issues li.info { color: var(--muted); }
+
+    dialog { border: none; border-radius: 12px; padding: 20px; box-shadow: 0 10px 40px rgba(0,0,0,.25); max-width: 560px; width: 92vw; }
+    dialog::backdrop { background: rgba(0,0,0,.35); }
+    dialog .row input, dialog .row select { width: 60%; }
+    dialog.help, .help ul { padding-left: 18px; } .help li { margin: 4px 0; }
+    kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; font-size: 12px; background: #faf8f5; }
+
+    body[data-mode=view] #right #props:empty { display: none; }
+    @media (max-width: 1100px) { body { grid-template-columns: 220px 1fr 250px; } header #doc { max-width: 200px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="brand">🏠 Javipiso</span>
+    <select id="doc" title="Qué estás viendo"></select>
+    <div class="group">
+      <button id="btn-new" title="Crear un diseño nuevo">＋ Nuevo</button>
+      <button id="btn-dup" title="Hacer una copia de lo que estás viendo">⧉ Duplicar</button>
+      <button id="btn-rename" title="Cambiar nombre">✏️</button>
+      <button id="btn-delete" title="Borrar">🗑</button>
+    </div>
+    <div class="group">
+      <button id="btn-undo" title="Deshacer (Ctrl+Z)">↶</button>
+      <button id="btn-redo" title="Rehacer (Ctrl+Mayús+Z)">↷</button>
+    </div>
+    <nav id="modes">
+      <button data-mode="view">👁 Ver</button>
+      <button data-mode="build">🧱 Construir</button>
+      <button data-mode="furnish">🛋 Amueblar</button>
+    </nav>
+    <div class="group">
+      <button id="btn-export" title="Descargar este diseño en un archivo">⬇ Exportar</button>
+      <button id="btn-import" title="Abrir un diseño desde un archivo">⬆ Importar</button>
+      <input type="file" id="file" accept=".json,application/json" hidden />
+      <button id="btn-help" title="Ayuda">❓</button>
+    </div>
+  </header>
+  <aside id="left"></aside>
+  <main id="stage">
+    <div id="viewbar"></div>
+    <div id="banner" hidden></div>
+    <div id="hint"></div>
+    <div id="toast"></div>
+  </main>
+  <aside id="right">
+    <section id="props"></section>
+    <section id="summary"></section>
+    <section id="issues"></section>
+  </aside>
+  <dialog id="modal"></dialog>
+  <script type="module" src="/src/editor/main.ts"></script>
+</body>
+</html>

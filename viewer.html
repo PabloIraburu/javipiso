@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Javipiso — visor (agente)</title>
+  <style>
+    :root { --bg: #f7f6f3; --fg: #222; --muted: #888; --line: #ddd; --add: #1a9e3a; --rm: #d62b2b; --chg: #1f6fd6; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; font: 13px/1.4 -apple-system, system-ui, Helvetica, sans-serif; color: var(--fg); background: var(--bg); }
+    body { display: grid; grid-template-rows: auto 1fr; grid-template-columns: 1fr 300px; height: 100vh; }
+    header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); background: #fff; }
+    header h1 { font-size: 15px; margin: 0 8px 0 0; }
+    header label { display: flex; gap: 4px; align-items: center; }
+    select, button { font: inherit; padding: 3px 6px; }
+    #app { position: relative; overflow: hidden; }
+    #app canvas { display: block; }
+    .labels { position: absolute; top: 0; left: 0; pointer-events: none; }
+    .room-label { text-align: center; background: rgba(255,255,255,.8); border-radius: 4px; padding: 1px 5px; font-size: 11px; line-height: 1.2; }
+    .room-label b { display: block; font-size: 12px; }
+    #titles { position: absolute; top: 8px; left: 0; right: 0; display: flex; pointer-events: none; }
+    #titles div { flex: 1; text-align: center; font-weight: 600; color: #444; }
+    #info { overflow: auto; padding: 12px; border-left: 1px solid var(--line); background: #fff; }
+    #info h2 { font-size: 16px; margin: 0 0 6px; } #info h3 { font-size: 13px; margin: 14px 0 4px; }
+    .muted { color: var(--muted); }
+    .list { margin: 0; padding-left: 16px; } .list li { margin: 2px 0; word-break: break-word; }
+    .error, .rm { color: var(--rm); } .warn { color: #b7791f; } .info { color: var(--muted); } .add { color: var(--add); } .chg { color: var(--chg); }
+    pre.err { color: var(--rm); white-space: pre-wrap; }
+    body.shot { display: block; } body.shot #app { height: 100vh; } body.shot header, body.shot #info { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Javipiso</h1>
+    <select id="reform"></select>
+    <select id="view"></select>
+    <button id="walk" title="Click, then WASD + mouse. Shift = faster. Esc to exit.">🚶 Walk</button>
+    <label><input type="checkbox" id="compare" /> Compare vs parent</label>
+    <label><input type="checkbox" id="diff" /> Highlight changes</label>
+    <label><input type="checkbox" id="cut" /> Cutaway</label>
+    <label><input type="checkbox" id="labelsToggle" /> Labels</label>
+  </header>
+  <div id="app"><div id="titles"></div></div>
+  <aside id="info"></aside>
+  <script type="module" src="/src/viewer/legacy.ts"></script>
+</body>
+</html>
