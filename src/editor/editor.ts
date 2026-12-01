@@ -6,6 +6,7 @@ import { clampOffset, moveEndpoint, nearestWall, round, setWallLength, snapPoint
 import { at, len, openingSide, polygonArea, polygonCentroid, wallFrame } from '../core/geometry';
 import { diffModels } from '../core/reform';
 import { detectRooms } from '../core/rooms';
+import { normalizeWalls } from '../core/walls';
 import type { FlatModel, Furniture, FurnitureType, Opening, OpeningKind, RoomType, Structural, Vec2, Wall } from '../core/types';
 import { buildFurniture, mat } from '../viewer/furniture3d';
 import { registry } from '../viewer/registry';
@@ -25,7 +26,8 @@ type Drag =
   | (DragBase & { kind: 'furniture'; id: string; grab: Vec2; pos?: Vec2; rot?: number })
   | (DragBase & { kind: 'wall'; id: string; from: Vec2 })
   | (DragBase & { kind: 'endpoint'; id: string; end: 'a' | 'b' })
-  | (DragBase & { kind: 'opening'; id: string });
+  | (DragBase & { kind: 'opening'; id: string })
+  | (DragBase & { kind: 'locked' });
 
 type WallView = 'full' | 'half' | 'low';
 const CUT: Record<WallView, number | undefined> = { full: undefined, half: 1.2, low: 0.4 };
@@ -125,7 +127,10 @@ export class Editor {
 
   /** Apply an edit: recompute rooms if walls changed, record undo, save, redraw. */
   commit(next: FlatModel, opts: { walls?: boolean } = {}) {
-    if (opts.walls) next.rooms = detectRooms(next, this.model.rooms);
+    if (opts.walls) {
+      next = normalizeWalls(next);
+      next.rooms = detectRooms(next, this.model.rooms);
+    }
     this.history.push(JSON.stringify(this.model));
     if (this.history.length > 200) this.history.shift();
     this.future = [];
@@ -159,6 +164,13 @@ export class Editor {
     this.history.push(JSON.stringify(this.model));
     this.apply(JSON.parse(next));
   }
+
+  /** Facade walls can't be moved in designs; only when correcting the current plan. */
+  private get locked(): Set<string> {
+    return this.doc === 'base' ? new Set() : new Set(this.model.walls.filter(w => w.exterior).map(w => w.id));
+  }
+  private isLocked(wallId: string) { return this.locked.has(wallId); }
+  private lockedMsg() { this.toast('Las paredes exteriores (fachada) no se pueden mover ni quitar. Solo se corrigen desde «Plano actual».', 5000); }
 
   private exists(s: NonNullable<Sel>) {
     const list = { wall: this.model.walls, opening: this.model.openings, furniture: this.model.furniture, room: this.model.rooms }[s.kind];
@@ -236,7 +248,7 @@ export class Editor {
       const w = m.walls.find(x => x.id === this.sel!.id);
       if (!w) return;
       const y = this.wallTop() + 0.02;
-      for (const end of ['a', 'b'] as const) {
+      if (!this.isLocked(w.id)) for (const end of ['a', 'b'] as const) {
         const h = new THREE.Mesh(new THREE.SphereGeometry(0.13, 20, 12), mat('#ffb300', { emissive: '#7a5200' }));
         h.position.set(w[end][0], y, w[end][1]);
         h.userData.handle = { id: w.id, end };
@@ -284,7 +296,9 @@ export class Editor {
       const f = this.model.furniture.find(x => x.id === hit.id)!;
       const fp = this.stage.floorPoint(e) ?? f.pos;
       this.drag = { ...base, kind: 'furniture', id: hit.id, grab: [fp[0] - f.pos[0], fp[1] - f.pos[1]] };
-    } else if (hit.kind === 'wall') this.drag = { ...base, kind: 'wall', id: hit.id, from: p };
+    } else if (hit.kind === 'wall') {
+      this.drag = this.isLocked(hit.id) ? { ...base, kind: 'locked' } : { ...base, kind: 'wall', id: hit.id, from: p };
+    }
     else if (hit.kind === 'opening') this.drag = { ...base, kind: 'opening', id: hit.id };
   }
 
@@ -295,17 +309,18 @@ export class Editor {
     if (d) {
       if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) return;
       d.moved = true;
+      if (d.kind === 'locked') { this.drag = null; return this.lockedMsg(); }
       if (d.kind === 'furniture') return this.dragFurniture(d, p, e.altKey);
       if (d.kind === 'wall') {
         const delta: Vec2 = [round(p[0] - d.from[0], 0.05), round(p[1] - d.from[1], 0.05)];
-        this.preview = translateWall(d.start, d.id, delta);
+        this.preview = translateWall(d.start, d.id, delta, this.locked);
       } else if (d.kind === 'endpoint') {
         const w = d.start.walls.find(x => x.id === d.id)!;
         const joint = w[d.end];
         // Snap against walls that don't share the dragged corner.
         const others = { ...d.start, walls: d.start.walls.filter(x => len(x.a, joint) > 0.07 && len(x.b, joint) > 0.07) };
         const s = snapPoint(others, p, { from: d.end === 'a' ? w.b : w.a, free: e.altKey });
-        this.preview = moveEndpoint(d.start, d.id, d.end, s.p);
+        this.preview = moveEndpoint(d.start, d.id, d.end, s.p, this.locked);
       } else if (d.kind === 'opening') {
         const o = d.start.openings.find(x => x.id === d.id)!;
         const nw = nearestWall(d.start, p, 0.8);
@@ -418,7 +433,7 @@ export class Editor {
       return;
     }
     const hit = this.stage.pick(e, this.mode === 'build' ? ['handle', 'opening', 'wall', 'room'] : ['furniture']);
-    el.style.cursor = !hit ? '' : hit.kind === 'room' ? 'pointer' : 'grab';
+    el.style.cursor = !hit ? '' : hit.kind === 'room' ? 'pointer' : hit.kind === 'wall' && this.isLocked(hit.id) ? 'not-allowed' : 'grab';
   }
 
   // ───────────── Creating things ─────────────
@@ -487,6 +502,7 @@ export class Editor {
     else if (s.kind === 'opening') m.openings = m.openings.filter(o => o.id !== s.id);
     else if (s.kind === 'wall') {
       const w = m.walls.find(x => x.id === s.id)!;
+      if (this.isLocked(w.id)) return this.lockedMsg();
       if (w.exterior && !confirm('Es una pared de FACHADA. Quitarla requiere licencia y proyecto. ¿Quitarla igualmente en el diseño?')) return;
       if (!w.exterior && (w.structural === 'yes' || w.structural === 'likely') && !confirm('Esta pared podría ser un MURO DE CARGA. Antes de tirarla de verdad hay que consultar a un técnico. ¿Quitarla en el diseño?')) return;
       m.walls = m.walls.filter(x => x.id !== s.id);
@@ -788,17 +804,18 @@ export class Editor {
       const w = m.walls.find(x => x.id === s.id)!;
       const L = len(w.a, w.b);
       const st = w.structural ?? 'unknown';
+      const lock = this.isLocked(w.id) ? 'disabled' : '';
       el.innerHTML = `
-        <h2>🧱 Pared</h2>
-        ${w.exterior ? '<p class="warn">Pared de fachada (exterior)</p>' : ''}
+        <h2>🧱 Pared${w.exterior ? ' de fachada' : ''}</h2>
+        ${lock ? '<p class="muted">🔒 Las paredes exteriores no se pueden mover, cambiar ni quitar en un diseño. Si su medida está mal, corrígela en «Plano actual».</p>' : w.exterior ? '<p class="warn">Pared de fachada: estás corrigiendo el plano actual.</p>' : ''}
         ${st === 'yes' || st === 'likely' ? '<p class="warn">⚠ Puede ser un muro de carga: consulta a un técnico antes de tocarla en la realidad.</p>' : ''}
-        ${num('p-len', 'Longitud', cm(L), 'min="10" step="5"')}
-        ${num('p-th', 'Grosor', cm(w.thickness), 'min="3" step="1"')}
-        <label class="row">Altura<span><input type="number" id="p-hgt" value="${w.height ? cm(w.height) : ''}" placeholder="hasta el techo" step="5"> cm</span></label>
-        <label class="row">¿Muro de carga?<select id="p-st">${(Object.keys(STRUCTURAL) as Structural[]).map(k => `<option value="${k}"${k === st ? ' selected' : ''}>${STRUCTURAL[k]}</option>`).join('')}</select></label>
-        <p class="muted small">Arrastra la pared para moverla. Arrastra los puntos amarillos para mover sus extremos. Una pared baja (p. ej. 110 cm) sirve de barra o murete.</p>
-        <div class="btns"><button id="p-del" class="danger">🗑 Quitar pared</button></div>`;
-      on('p-len', v => { if (Number(v) >= 10) this.commit(setWallLength(m, w.id, Number(v) / 100), { walls: true }); });
+        ${num('p-len', 'Longitud', cm(L), `min="10" step="5" ${lock}`)}
+        ${num('p-th', 'Grosor', cm(w.thickness), `min="3" step="1" ${lock}`)}
+        <label class="row">Altura<span><input type="number" id="p-hgt" value="${w.height ? cm(w.height) : ''}" placeholder="hasta el techo" step="5" ${lock}> cm</span></label>
+        <label class="row">¿Muro de carga?<select id="p-st" ${lock}>${(Object.keys(STRUCTURAL) as Structural[]).map(k => `<option value="${k}"${k === st ? ' selected' : ''}>${STRUCTURAL[k]}</option>`).join('')}</select></label>
+        ${lock ? '' : `<p class="muted small">Arrastra la pared para moverla: solo se mueve este tramo (las paredes se dividen donde se cruzan con otras). Arrastra los puntos amarillos para mover sus extremos. Una pared baja (p. ej. 110 cm) sirve de barra o murete.</p>
+        <div class="btns"><button id="p-del" class="danger">🗑 Quitar pared</button></div>`}`;
+      on('p-len', v => { if (Number(v) >= 10) this.commit(setWallLength(m, w.id, Number(v) / 100, this.locked), { walls: true }); });
       on('p-th', v => this.updateItem('walls', w.id, { thickness: Math.max(3, Number(v)) / 100 }, true));
       on('p-hgt', v => this.updateItem('walls', w.id, { height: v ? Math.max(10, Number(v)) / 100 : undefined }, true));
       on('p-st', v => this.updateItem('walls', w.id, { structural: v as Structural }));
@@ -922,7 +939,7 @@ export class Editor {
       <h3>Tres modos</h3>
       <ul>
         <li><b>👁 Ver</b>: gira, acerca y date un paseo virtual.</li>
-        <li><b>🧱 Construir</b>: mueve paredes arrastrándolas, dibuja paredes nuevas, pon puertas y ventanas. Las habitaciones y sus m² se calculan solas.</li>
+        <li><b>🧱 Construir</b>: mueve paredes arrastrándolas, dibuja paredes nuevas, pon puertas y ventanas. Las paredes se dividen en tramos donde se cruzan con otras, y cada tramo se mueve por separado. Las de fachada (exteriores) no se mueven. Las habitaciones y sus m² se calculan solas.</li>
         <li><b>🛋 Amueblar</b>: elige un mueble del catálogo, haz clic en el piso para colocarlo y arrástralo. Se pega solo a las paredes. Si se pone en <span style="color:#e04848">rojo</span> es que choca con algo.</li>
       </ul>
       <h3>Ratón y teclado</h3>

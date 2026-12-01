@@ -6,7 +6,7 @@ export default defineReform({
   description: 'Remove dorm4/distribuidor/kitchen partitions: ~37 m² kitchen-diner with island and 6-seat table, open from the corridor. 3 bedrooms.',
   extends: 'furnished',
   ops: [
-    remove.wall('w-dorm4-east', 'w-kitchen-north'),
+    remove.wall('w-dorm4-east', 'w-dorm4-east-2', 'w-kitchen-north'),
     remove.opening('door-distribuidor'),
     update.opening('door-dorm4', { kind: 'opening', width: 0.9, hinge: undefined, opensInto: undefined }),
     remove.furniture(

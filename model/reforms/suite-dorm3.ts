@@ -7,7 +7,7 @@ export default defineReform({
   extends: 'furnished',
   ops: [
     remove.opening('door-aseo'),
-    add.opening({ id: 'door-suite-bath', wall: 'w-dorm3-east', kind: 'door', offset: 2.06, width: 0.7, hinge: 'start', opensInto: 'aseo' }),
+    add.opening({ id: 'door-suite-bath', wall: 'w-dorm3-east-3', kind: 'door', offset: 0.45, width: 0.7, hinge: 'start', opensInto: 'aseo' }),
     update.room('dorm3', { name: 'Suite principal' }),
     update.room('aseo', { name: 'Baño en suite' }),
   ],

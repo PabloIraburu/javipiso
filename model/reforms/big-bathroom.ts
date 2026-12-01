@@ -1,4 +1,4 @@
-import { add, defineReform, remove, update } from '../../src/core/reform';
+import { add, defineReform, remove } from '../../src/core/reform';
 
 // Merge aseo + baño into one large family bathroom.
 export default defineReform({
@@ -7,7 +7,7 @@ export default defineReform({
   extends: 'furnished',
   ops: [
     remove.opening('door-aseo'),
-    update.wall('w-baths-mid', { a: [4.15, 10.32] }), // keep only the stub between the two facade walls
+    remove.wall('w-baths-mid'), // keeps w-baths-mid-2, the stub between the two facade walls
     remove.furniture('bano-sink', 'bano-toilet', 'aseo-sink', 'aseo-shower'),
     remove.room('aseo', 'bano'),
     add.room({

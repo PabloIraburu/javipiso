@@ -10,7 +10,7 @@ Code-defined 3D model of the flat (from `docs/blueprints.jpeg`) + reform variant
 npm run iterate -- <reform>        # typecheck → check → plan.png → 3D shots (out/<reform>/)
 npm run iterate -- <reform> --no-3d   # fast: text + 2D plan only (~2s)
 npm run iterate -- <reform> --rooms   # + eye-level shot per room
-npm run check -- <reform> [--json]    # rooms/areas/bboxes, changes vs parent, collisions, door swings, clearances
+npm run check -- <reform> [--json] [--walls]  # rooms/areas/bboxes, changes vs parent, collisions, door swings, clearances; --walls lists wall pieces + openings
 npm run plan -- <reform> [--vs=base]  # 2D plan w/ 1m grid & rulers, diff colored (green add / red removed / blue changed)
 npm run render -- <reform> [--views=top,iso@1.3,iso-nw,room:cocina] [--compare]
 npm run dev                           # web editor at http://localhost:5173 (agent viewer: /viewer.html)
@@ -34,6 +34,9 @@ Workflow: start from `--no-3d`, fix all ERRORs and relevant WARNs from `check`, 
 ## Conventions
 
 - Meters. Plan coords: **x → east (right), y → south (down)**, origin NW of plan. Wall `a`/`b` = centerline endpoints.
+- Walls are **split at every junction/crossing** (`src/core/walls.ts` `normalizeWalls`, run on base and after every reform step). Pieces of a traced wall are `<id>`, `<id>-2`, `<id>-3`… ordered from `a`. A new wall you add that T's into or crosses others splits them in the next step; removing the wall that split two collinear pieces merges them back (keeps the first id). List current ids with `npm run check -- <reform> --walls`.
+- Wall diffs are geometric: splitting/merging without moving isn't a change.
+- `exterior: true` walls (facade) are locked in the web editor except when correcting "Plano actual".
 - Opening `offset` = distance from `wall.a` to opening **center**. Door `hinge: 'start'|'end'` (towards a/b), `opensInto: <roomId>` sets swing side. Removing a wall removes its openings.
 - Furniture `pos` = footprint center. `rot` clockwise degrees: **0 = front faces south(+y), 90 = west, 180 = north, 270 = east**. Front = the side you use (sofa seat, wardrobe doors, counter front). So something against the north wall uses rot 0; against the east wall, rot 90.
 - `size` = [width along front, depth, height]. To sit flush against a wall: center = wall centerline ± (thickness/2 + depth/2).

@@ -95,6 +95,28 @@ try {
   step('drag wall, rooms recomputed');
   await shot('05-wall');
 
+  const wallJson = (id: string) => ed<string>(`JSON.stringify(e.model.walls.find(w => w.id === '${id}'))`);
+  const east = await wallJson('w-east-2');
+  await drag(page, await scr(14.02, 3.5, 0.6), await scr(13.4, 3.5, 0.6));
+  assert.equal(await wallJson('w-east-2'), east, 'facade wall did not move');
+  assert.match(await page.locator('#toast').textContent() ?? '', /fachada/, 'explains why');
+  step('facade walls are locked');
+
+  // Segment of the corridor wall under x=6.4, and its neighbours along the same line.
+  const seg = await ed<{ id: string; west: string; east: string }>(`(() => {
+    const on = x => e.model.walls.find(w => Math.abs(w.a[1] - 5.44) < 0.01 && Math.abs(w.b[1] - 5.44) < 0.01 && Math.min(w.a[0], w.b[0]) < x && Math.max(w.a[0], w.b[0]) > x);
+    const s = on(6.4); return { id: s.id, west: on(Math.min(s.a[0], s.b[0]) - 0.05).id, east: on(Math.max(s.a[0], s.b[0]) + 0.05).id };
+  })()`);
+  const west = await wallJson(seg.west), eastSeg = await wallJson(seg.east);
+  await drag(page, await scr(6.4, 5.44, 0.6), await scr(6.4, 5.14, 0.6));
+  const moved = JSON.parse(await wallJson(seg.id));
+  assert.ok(Math.abs(moved.a[1] - 5.14) < 0.03, `segment moved (${moved.a[1]})`);
+  assert.equal(await wallJson(seg.west), west, 'neighbour segment west untouched');
+  assert.equal(await wallJson(seg.east), eastSeg, 'neighbour segment east untouched');
+  await page.waitForTimeout(300);
+  assert.ok(!/no cabe/.test(await page.locator('#issues').textContent() ?? ''), 'doors still fit after wall drags');
+  step('only the dragged segment moves');
+
   const nOpen = await ed<number>('e.model.openings.length');
   await page.click('[data-opening=window]');
   const wp = await scr(11.0, 5.44, 0.6);
@@ -113,8 +135,9 @@ try {
   await page.mouse.click(...(await scr(11.0, 3.4)));
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
-  assert.equal(await ed<number>('e.model.walls.length'), nWalls + 1, 'wall drawn');
-  step('draw wall');
+  assert.equal(await ed<number>('e.model.walls.length'), nWalls + 2, 'wall drawn + facade wall split where it meets');
+  assert.ok(await ed<boolean>(`e.model.walls.filter(w => w.id.startsWith('w-salon-balcony')).length === 2`), 'salon/balcony wall split at the junction');
+  step('draw wall, existing wall split at junction');
 
   const labels = await page.locator('.room-label').count();
   const rooms = await ed<number>('e.model.rooms.length');

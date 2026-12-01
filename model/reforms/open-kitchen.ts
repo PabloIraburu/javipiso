@@ -8,7 +8,7 @@ export default defineReform({
   ops: [
     // Structure (all non-structural partitions per the guesses in base.ts)
     remove.wall('w-kitchen-north'),
-    update.wall('w-hall-east', { b: [11.48, 6.57] }), // keep only the pasillo/entrada segment
+    remove.wall('w-hall-east-2'), // keep only the pasillo/entrada segment
     update.opening('door-distribuidor', { kind: 'opening', width: 1.0, hinge: undefined, opensInto: undefined }),
     remove.furniture('wardrobe-distribuidor', 'kitchen-table', 'kitchen-chair-1', 'kitchen-chair-2'),
 

@@ -73,8 +73,12 @@ export function clampOffset(w: Wall, o: Pick<Opening, 'width'>, t: number) {
   return round(Math.max(o.width / 2, Math.min(L - o.width / 2, t)), 0.01);
 }
 
-/** Drag a whole wall by `delta` (its perpendicular component). Connected walls stretch to stay attached. */
-export function translateWall(model: FlatModel, id: string, delta: Vec2): FlatModel {
+/**
+ * Drag a whole wall (segment) by `delta` (its perpendicular component). Walls crossing it stretch to follow;
+ * collinear neighbours stay put, and a crossing wall never shrinks away from a neighbour it still holds.
+ * Walls in `locked` (e.g. facade) never change.
+ */
+export function translateWall(model: FlatModel, id: string, delta: Vec2, locked: ReadonlySet<string> = new Set()): FlatModel {
   const m: FlatModel = structuredClone(model);
   const w = m.walls.find(x => x.id === id)!;
   const orig = model.walls.find(x => x.id === id)!;
@@ -90,34 +94,39 @@ export function translateWall(model: FlatModel, id: string, delta: Vec2): FlatMo
     const x = host ? lineIntersect(newP, dir, host.a, dirOf(host)) : null;
     w[end] = roundP(x ?? add(orig[end], shift));
   }
-  // Walls attached to this one follow.
   for (const { wall, end } of attachedTo(model, orig)) {
-    const o = m.walls.find(x => x.id === wall.id)!;
+    if (locked.has(wall.id) || parallel(wall, orig)) continue;
     const other = end === 'a' ? wall.b : wall.a;
-    const x = parallel(wall, orig) ? null : lineIntersect(other, dirOf(wall), newP, dir);
-    o[end] = roundP(x ?? add(wall[end], shift));
-    touched.add(o.id);
+    const x = lineIntersect(other, dirOf(wall), newP, dir);
+    if (!x) continue;
+    const P = wall[end];
+    // Part of a straight line that continues through this joint → our wall just slides along it.
+    if (model.walls.some(s => s.id !== id && s.id !== wall.id && parallel(s, wall) && (len(s.a, P) < JOINT || len(s.b, P) < JOINT))) continue;
+    const anchored = model.walls.some(s => s.id !== id && s.id !== wall.id && projectOnWall(s, P).dist < JOINT);
+    if (anchored && len(other, x) < len(other, wall[end])) continue; // would disconnect the neighbour → keep
+    m.walls.find(w2 => w2.id === wall.id)![end] = roundP(x);
+    touched.add(wall.id);
   }
   return reproject(model, m, touched);
 }
 
-/** Move one endpoint (and every endpoint joined to it). */
-export function moveEndpoint(model: FlatModel, id: string, end: 'a' | 'b', p: Vec2): FlatModel {
+/** Move one endpoint (and every endpoint joined to it, except locked walls). */
+export function moveEndpoint(model: FlatModel, id: string, end: 'a' | 'b', p: Vec2, locked: ReadonlySet<string> = new Set()): FlatModel {
   const m: FlatModel = structuredClone(model);
   const orig = model.walls.find(x => x.id === id)!;
   const old = orig[end];
   const touched = new Set<string>();
   for (const w of m.walls) for (const e of ['a', 'b'] as const) {
-    if (len(w[e], old) < JOINT) { w[e] = roundP(p); touched.add(w.id); }
+    if (len(w[e], old) < JOINT && (w.id === id || !locked.has(w.id))) { w[e] = roundP(p); touched.add(w.id); }
   }
   return reproject(model, m, touched);
 }
 
 /** Change wall length by moving its `b` end along its direction. */
-export function setWallLength(model: FlatModel, id: string, L: number): FlatModel {
+export function setWallLength(model: FlatModel, id: string, L: number, locked: ReadonlySet<string> = new Set()): FlatModel {
   const w = model.walls.find(x => x.id === id)!;
   const { dir } = wallFrame(w);
-  return moveEndpoint(model, id, 'b', [w.a[0] + dir[0] * L, w.a[1] + dir[1] * L]);
+  return moveEndpoint(model, id, 'b', [w.a[0] + dir[0] * L, w.a[1] + dir[1] * L], locked);
 }
 
 export interface Snap { p: Vec2; kind: 'endpoint' | 'wall' | 'grid' | 'angle' }

@@ -7,7 +7,7 @@ export default defineReform({
   extends: 'open-kitchen',
   ops: [
     remove.opening('door-salon', 'door-salon-hall'),
-    update.wall('w-corridor-north', { b: [7.97, 5.44] }),
+    remove.wall('w-corridor-north-4', 'w-corridor-north-5'),
     remove.wall('w-hall-east'),
     remove.room('entrada'),
     update.opening('door-entry', { opensInto: 'salon' }),

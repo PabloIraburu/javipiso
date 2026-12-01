@@ -6,7 +6,7 @@ export default defineReform({
   description: 'Remove the dorm2/salon wall below the pillar: ~37 m² living-dining with a work corner under the old dorm2 window. 3 bedrooms. Wall is likely structural → engineer.',
   extends: 'furnished',
   ops: [
-    update.wall('w-dorm2-salon', { b: [7.97, 1.89] }),
+    update.wall('w-dorm2-salon-3', { b: [7.97, 1.89] }), // keep the stub next to the pillar
     update.opening('door-dorm2', { opensInto: 'salon' }),
     remove.furniture('dorm2-bed', 'dorm2-nightstand-n', 'dorm2-nightstand-s', 'dorm2-dresser', 'wardrobe-dorm2'),
     remove.room('dorm2'),

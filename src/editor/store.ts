@@ -1,6 +1,7 @@
 import codeBase from '../../model/base';
 import { applyOps, buildModel, diffToOps } from '../core/reform';
 import { detectRooms } from '../core/rooms';
+import { normalizeWalls } from '../core/walls';
 import type { FlatModel, Op } from '../core/types';
 import { registry } from '../viewer/registry';
 
@@ -51,7 +52,7 @@ export class Store {
 
   /** Base plan with this browser's corrections applied. */
   effectiveBase(): FlatModel {
-    return applyOps(codeBase, this.data.baseFix, 'correcciones', true);
+    return normalizeWalls(applyOps(codeBase, this.data.baseFix, 'correcciones', true));
   }
   get codeBase() { return codeBase; }
   private baseWallsChanged() { return this.data.baseFix.some(o => o.kind === 'wall'); }
@@ -69,7 +70,7 @@ export class Store {
     if (k === 'base') return this.effectiveBase();
     if (k.startsWith('tpl:')) return this.parentModel(k.slice(4));
     const d = this.design(k)!;
-    const m = applyOps(this.parentModel(d.parent), d.ops, d.title, true);
+    const m = normalizeWalls(applyOps(this.parentModel(d.parent), d.ops, d.title, true));
     m.name = d.title;
     return m;
   }
